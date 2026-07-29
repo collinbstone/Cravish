@@ -12,7 +12,9 @@ cook it, find nearby restaurants, or jump into DoorDash/Uber Eats/Instacart
 to order it.
 
 The code lives in the `app/` folder (an Expo/React Native project). The
-`site/` folder holds the privacy policy and terms pages, ready for hosting.
+`docs/` folder holds the privacy policy and terms pages, hosted via GitHub
+Pages at https://collinbstone.github.io/Cravish/privacy.html and
+https://collinbstone.github.io/Cravish/terms.html.
 
 ## How to run it
 
@@ -142,9 +144,8 @@ unfiltered deck rather than returning an empty screen.
    exercised in a browser, so that's what the phone round is for.
 3. **Google sign-in** — needs a (free) Google Cloud account; steps in
    `app/SUPABASE_SETUP.md` section 5. Facebook is section 6.
-4. **Host the legal pages** — `site/privacy.html` and `site/terms.html`
-   need a public URL (Netlify/Vercel/GitHub Pages) before app-store
-   submission. Worth a lawyer's review too.
+4. **Host the legal pages** — done, via GitHub Pages (see above). Worth a
+   lawyer's review too.
 5. **Dark mode** — deliberately deferred; it touches every screen, so it
    should be its own focused work session.
 6. **App store prep** — EAS build, store listings, screenshots. **First,
