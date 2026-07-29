@@ -1,0 +1,377 @@
+{
+  "name": "Little Cravings v1 MVP",
+  "description": "Little Cravings is a craving-aware idea generator for pregnancy that turns vague cravings into concrete dish ideas and nearby spots. This v1 MVP focuses on a fun, convenience-oriented experience with no medical claims and no delivery-app integrations.",
+  "features": [
+    {
+      "id": "F001",
+      "title": "Craving Vibe Picker",
+      "description": "Allow users to quickly choose a craving \"vibe\" (e.g., Sweet, Savory, Salty) from the Home screen to drive suggestion generation.",
+      "stories": [
+        {
+          "id": "S001",
+          "title": "Select craving vibe on Home",
+          "description": "As a pregnant user, I want to quickly choose the type of craving I have so that I can get food ideas in just a couple of taps.",
+          "acceptance_criteria": [
+            "Given the user opens the app on the Home screen, when the screen loads, then 8 craving vibe buttons (Sweet, Savory, Salty, Spicy, Cold, Comfort, Light, Carby) are visible without scrolling.",
+            "Given the user taps any vibe button once, when the tap is registered, then that vibe becomes selected (visually distinct) and its enum value is stored in local state.",
+            "Given a vibe is selected, when the user taps the primary \"Show me ideas\" button, then the selected vibe enum is passed to the suggestion engine.",
+            "Given typical device performance, when the Home screen is opened, then all vibe buttons render within 1 second.",
+            "Given no vibe is selected, when the user taps \"Show me ideas\", then a default vibe (e.g., Comfort) is used and surfaced in the request payload."
+          ],
+          "dependencies": [],
+          "passes": true
+        }
+      ]
+    },
+    {
+      "id": "F002",
+      "title": "Free-text Craving Input",
+      "description": "Let users optionally type a short free-text description to refine cravings (e.g., \"fruit but not citrus\", \"no meat\").",
+      "stories": [
+        {
+          "id": "S002",
+          "title": "Enter optional craving description",
+          "description": "As a user, I want to describe my craving in my own words so that suggestions feel more tailored to what I actually want.",
+          "acceptance_criteria": [
+            "Given the Home screen is displayed, when the user focuses the craving text field, then a cursor appears and the OS keyboard opens.",
+            "Given the user types into the craving text field, when they exceed 200 characters, then additional characters are not accepted and the app visually indicates the limit has been reached.",
+            "Given the user has entered text and then taps \"Show me ideas\", when the suggestion request is built, then the free-text content is included in the payload sent to the suggestion engine.",
+            "Given the user does not enter any text, when they tap \"Show me ideas\", then suggestions are still generated using only the craving vibe and aversions.",
+            "Given the suggestion engine or LLM is unavailable, when the user taps \"Show me ideas\", then the app falls back to static suggestions based on vibe and aversions without crashing."
+          ],
+          "dependencies": [
+            "S001"
+          ],
+          "passes": true
+        }
+      ]
+    },
+    {
+      "id": "F003",
+      "title": "On-device Aversion Profile",
+      "description": "Maintain a simple local list of foods the user wants to avoid so that suggestions can respect current aversions.",
+      "stories": [
+        {
+          "id": "S003",
+          "title": "Select common aversions during onboarding",
+          "description": "As a pregnant user, I want to quickly select from common aversions during onboarding so that the app immediately avoids obvious triggers.",
+          "acceptance_criteria": [
+            "Given the user is on the onboarding aversions screen, when the screen loads, then at least 8 preset aversions (e.g., beef, fish, eggs, dairy, spicy, fried, steamed vegetables, coffee) are shown as selectable options.",
+            "Given the user taps any preset aversion option, when the tap is registered, then that aversion is toggled between selected and unselected states.",
+            "Given the user completes onboarding, when they continue past the aversions step, then all selected preset aversions are stored in on-device storage with a default intensity value.",
+            "Given the user skips the aversions step, when onboarding completes, then no preset aversions are persisted."
+          ],
+          "dependencies": [],
+          "passes": true
+        },
+        {
+          "id": "S004",
+          "title": "Manage aversions from Profile",
+          "description": "As a user, I want to add, edit, and remove aversions from a Profile screen so that the app can stay in sync with how my preferences change over time.",
+          "acceptance_criteria": [
+            "Given the user opens the Profile screen, when the screen loads, then any existing aversions are listed with their labels and intensity levels.",
+            "Given the user taps an \"Add aversion\" control, when they enter a custom term and choose an intensity (1–3), then a new aversion entry is created and stored on-device.",
+            "Given the user taps an existing aversion, when they edit its term or intensity and save, then the stored aversion record is updated accordingly.",
+            "Given the user performs a delete action on an aversion, when they confirm deletion, then that aversion is removed from on-device storage and no longer appears in the list.",
+            "Given the device is offline, when the user adds/edits/removes aversions, then all changes succeed locally without requiring network connectivity."
+          ],
+          "dependencies": [
+            "S003"
+          ],
+          "passes": true
+        },
+        {
+          "id": "S005",
+          "title": "Hide suggestions like this",
+          "description": "As a user, I want to quickly tell the app to hide similar items from a suggestion card so that it learns my current aversions.",
+          "acceptance_criteria": [
+            "Given a suggestion card is visible, when the user taps a \"Hide stuff like this\" or equivalent control, then a confirmation sheet or snackbar appears explaining that similar items will be avoided.",
+            "Given the user confirms the hide action, when the app processes the card content, then a new aversion entry is inferred (e.g., based on a main ingredient or category) and stored on-device with a default intensity.",
+            "Given the same card type appears again in a later session, when new suggestions are generated, then items containing that inferred aversion term no longer appear in the list.",
+            "Given the user later visits the Profile aversions list, when they view entries, then the inferred aversion appears and can be edited or removed like any other aversion."
+          ],
+          "dependencies": [
+            "S004",
+            "S007"
+          ],
+          "passes": true
+        }
+      ]
+    },
+    {
+      "id": "F004",
+      "title": "Suggestion Generation Engine (LLM-assisted)",
+      "description": "Use an LLM-backed engine to transform craving vibes, free-text descriptions, and aversions into concrete dish ideas without making medical or safety claims.",
+      "stories": [
+        {
+          "id": "S006",
+          "title": "Generate dish ideas from vibe + text + aversions",
+          "description": "As a user, I want Little Cravings to turn my vibe selection and optional description into a short list of dish ideas that avoid my aversions.",
+          "acceptance_criteria": [
+            "Given the user has selected a vibe, when they tap \"Show me ideas\", then the client sends a payload to the LLM orchestration layer containing: vibe enum, optional free-text description, serialized aversions, time of day, and locale.",
+            "Given the LLM responds successfully, when the response is parsed, then the app displays between 3 and 10 dish suggestion cards containing at least a dish name and short description each.",
+            "Given at least one aversion with intensity 3 exists, when suggestions are rendered, then no dish name or description string contains that aversion term verbatim.",
+            "Given the LLM is temporarily unavailable or times out, when the client falls back, then at least 3 suggestions are still returned using static per-vibe lists and simple string-based aversion filtering.",
+            "Given suggestions are shown, when the user scrolls the list, then there are no duplicate dish names within the same suggestion batch."
+          ],
+          "dependencies": [
+            "S001",
+            "S002",
+            "S004"
+          ],
+          "passes": true
+        },
+        {
+          "id": "S007",
+          "title": "Render suggestion cards in the UI",
+          "description": "As a user, I want suggestions presented as easy-to-scan cards so I can pick something quickly.",
+          "acceptance_criteria": [
+            "Given at least one dish suggestion is available, when the Home results state is shown, then each suggestion appears as a card containing dish name, short description, and a coarse category label (e.g., \"Mexican\", \"Soup\", \"Dessert\").",
+            "Given multiple suggestions exist, when cards are rendered, then they are vertically scrollable with clear spacing and a visible end of list.",
+            "Given the device uses Dark Mode or high-contrast mode, when cards are displayed, then text remains legible with accessible contrast ratios according to platform guidelines.",
+            "Given a suggestion card is tapped, when the card is selected, then the card is visually highlighted and its dish name is persisted as the user's \"selected\" dish for the current session.",
+            "Given the user pulls to refresh or taps a \"shuffle\" action, when new suggestions are requested, then a new batch of cards replaces the current ones."
+          ],
+          "dependencies": [
+            "S006"
+          ],
+          "passes": true
+        }
+      ]
+    },
+    {
+      "id": "F005",
+      "title": "Nearby Places Lookup",
+      "description": "Use a Places/Maps-style API to show nearby venues likely to serve the suggested dishes, using GPS or a user-provided location.",
+      "stories": [
+        {
+          "id": "S008",
+          "title": "Support GPS and manual location entry",
+          "description": "As a user, I want the app to work with my phone's location or a ZIP/city I type so I can get relevant nearby suggestions.",
+          "acceptance_criteria": [
+            "Given onboarding is in progress, when the location step appears, then the user sees options to \"Use my location\" and \"Enter city or ZIP\".",
+            "Given the user chooses \"Use my location\" and grants permission, when a suggestion query is made, then the app uses GPS coordinates as the center of the Places search.",
+            "Given the user denies location permission, when they choose \"Enter city or ZIP\", then the app provides a text field for manual entry and validates it before proceeding.",
+            "Given a valid city or ZIP has been saved on-device, when the app is reopened later, then that saved location is used for Places queries without re-prompting (until changed in Profile).",
+            "Given no location data is available (GPS denied and no manual entry), when the user attempts to fetch nearby places, then the app prompts the user to provide a location before continuing."
+          ],
+          "dependencies": [],
+          "passes": true
+        },
+        {
+          "id": "S009",
+          "title": "Query Places API for nearby venues",
+          "description": "As a user, I want to see a short list of nearby places that likely match my craving so I can decide where to go.",
+          "acceptance_criteria": [
+            "Given at least one dish suggestion exists and a location is available, when the client builds a Places query, then it maps each dish to one or more cuisine/place types and sends a request with radius (e.g., 3–5 miles) and type filters.[web:159][web:165]",
+            "Given the Places API responds successfully, when results are parsed, then for each suggestion the app shows up to 3–5 venues with name, primary type/category, rating, and approximate distance.",
+            "Given the Places API returns no results, when the app handles the response, then a friendly \"no places found\" message is shown and the app still keeps the dish suggestions visible.",
+            "Given a place card is tapped, when the user confirms opening it, then the app launches the default Maps application pointing at that place via a deep link.",
+            "Given the device is on a slow network, when the Places request is in progress, then the UI shows a loading indicator near the venues section and does not block the display of dish suggestions."
+          ],
+          "dependencies": [
+            "S006",
+            "S008"
+          ],
+          "passes": true
+        }
+      ]
+    },
+    {
+      "id": "F006",
+      "title": "Craving History Tracking",
+      "description": "Keep a local history of cravings and whether the user acted on them so patterns can be surfaced later.",
+      "stories": [
+        {
+          "id": "S010",
+          "title": "Record craving and selected dish",
+          "description": "As a user, I want the app to remember what I craved and which dish I picked so I can look back later.",
+          "acceptance_criteria": [
+            "Given dish suggestions are displayed, when the user taps a specific suggestion card as their choice, then a history entry is created with timestamp, vibe, optional free-text, and selected dish name.",
+            "Given the user does not explicitly select a dish, when they dismiss the screen or navigate away, then no new history entry is created for that session.",
+            "Given the app is closed and reopened, when the user navigates to the History tab, then previously saved entries remain available (persisted on-device)."
+          ],
+          "dependencies": [
+            "S007"
+          ],
+          "passes": true
+        },
+        {
+          "id": "S011",
+          "title": "Mark whether you ate it",
+          "description": "As a user, I want to quickly mark whether I actually ate the dish so that my history reflects what happened, not just what I considered.",
+          "acceptance_criteria": [
+            "Given a history entry exists, when the user opens the History tab, then each entry shows a simple status indicator (e.g., \"decided\", \"ate\", \"skipped\").",
+            "Given an entry is in \"decided\" or \"unknown\" state, when the user taps it, then the app offers quick actions like \"I ate this\" and \"I didn’t eat this\".",
+            "Given the user selects one of these actions, when the update completes, then the entry’s status is updated and the new state persists on-device.",
+            "Given the device is offline, when the user changes a history entry’s status, then the local data updates without requiring network connectivity."
+          ],
+          "dependencies": [
+            "S010"
+          ],
+          "passes": true
+        },
+        {
+          "id": "S012",
+          "title": "View and manage craving history",
+          "description": "As a user, I want a simple view of my recent cravings so I can see patterns and clean up entries I don’t care about.",
+          "acceptance_criteria": [
+            "Given the user opens the History tab, when the screen loads, then the last 30 history entries are shown in reverse chronological order.",
+            "Given the user scrolls the list, when there are more than 30 entries stored, then older entries can be loaded incrementally or truncated per the agreed v1 behavior.",
+            "Given a history entry is long-pressed or swiped (depending on platform convention), when the delete action is confirmed, then that entry is removed from on-device storage and no longer appears in the list.",
+            "Given the user filters by vibe, when a filter is applied, then only entries matching the selected vibe appear until the filter is cleared."
+          ],
+          "dependencies": [
+            "S010",
+            "S011"
+          ],
+          "passes": true
+        }
+      ]
+    },
+    {
+      "id": "F007",
+      "title": "Safety Disclaimers and Non-Medical Positioning",
+      "description": "Clearly communicate that Little Cravings is for inspiration only and does not provide medical advice or pregnancy safety guarantees.",
+      "stories": [
+        {
+          "id": "S013",
+          "title": "Show disclaimer during onboarding",
+          "description": "As a user, I want to clearly understand that Little Cravings is not a medical app so that I can use it appropriately.",
+          "acceptance_criteria": [
+            "Given the user reaches the final step of onboarding, when the screen loads, then a clearly readable disclaimer message is shown above the primary completion button.",
+            "Given the disclaimer is shown, when the user scrolls (if needed), then the entire text is visible at least once before they can tap \"Finish\" (e.g., not truncated behind a collapsed section).",
+            "Given the disclaimer includes key phrases like \"for inspiration only\" and \"doesn’t provide medical advice\", when legal/clinical review is completed, then the copy is approved for release.",
+            "Given the app language is changed (if localization is added later), when onboarding is repeated, then the disclaimer appears in the selected language per localization rules."
+          ],
+          "dependencies": [],
+          "passes": true
+        },
+        {
+          "id": "S014",
+          "title": "Persist disclaimer in Profile/About",
+          "description": "As a user, I want to be able to revisit the disclaimer text at any time so I can remind myself what the app does and doesn’t do.",
+          "acceptance_criteria": [
+            "Given the user opens the Profile screen, when they tap an \"About\" or \"Legal\" section, then a screen appears containing the full disclaimer text.",
+            "Given the About screen is open, when the user scrolls, then they can read the full disclaimer along with any privacy summary text.",
+            "Given the disclaimer copy is updated in a future app version, when the app is updated, then the new text appears in both onboarding (for new users) and in the About section (for all users)."
+          ],
+          "dependencies": [
+            "S013"
+          ],
+          "passes": true
+        }
+      ]
+    },
+    {
+      "id": "F008",
+      "title": "Navigation and Onboarding Shell",
+      "description": "Provide the basic navigation structure and onboarding flow needed to access Home, History, and Profile, and to configure aversions and location.",
+      "stories": [
+        {
+          "id": "S015",
+          "title": "Bottom tab navigation",
+          "description": "As a user, I want simple bottom tabs so I can move between Home, History, and Profile without getting lost.",
+          "acceptance_criteria": [
+            "Given the app is installed and opened, when the initial loading is complete, then a bottom tab bar with three tabs (Home, History, Profile) is visible on all primary screens.",
+            "Given the user taps the Home tab, when the navigation happens, then the Home screen (vibe picker and suggestions area) is displayed.",
+            "Given the user taps the History tab, when the navigation happens, then the History screen shows any stored entries or an appropriate empty state.",
+            "Given the user taps the Profile tab, when the navigation happens, then the Profile screen shows aversion management, location settings, and About/Disclaimer access.",
+            "Given the app is resumed from background, when the last tab is restored, then the user returns to the same tab they left."
+          ],
+          "dependencies": [],
+          "passes": true
+        },
+        {
+          "id": "S016",
+          "title": "Basic onboarding flow",
+          "description": "As a first-time user, I want a short onboarding flow to set my stage, aversions, and location so that the app feels relevant immediately.",
+          "acceptance_criteria": [
+            "Given the app is opened for the first time, when onboarding starts, then the user is taken through a finite sequence of screens (stage selection, optional aversions, location mode, disclaimer) before landing on Home.",
+            "Given the user closes the app mid-onboarding, when they reopen it, then they resume onboarding at the step they left off until completion.",
+            "Given onboarding is completed, when the app is opened again, then the user is taken directly to the Home screen and onboarding does not repeat.",
+            "Given the user is in onboarding, when they choose to skip aversions, then the rest of the flow still works and a default empty aversion list is used.",
+            "Given the user selects GPS or manual location in onboarding, when they complete onboarding, then this preference is saved and respected in subsequent suggestion flows."
+          ],
+          "dependencies": [
+            "S003",
+            "S008",
+            "S013"
+          ],
+          "passes": true
+        }
+      ]
+    },
+    {
+      "id": "F009",
+      "title": "Recipe API Integration",
+      "description": "Integrate with a free open recipe API to fetch recipes and show them in a web view or within the app.",
+      "stories": [
+        {
+          "id": "S017",
+          "title": "Fetch recipes from external API",
+          "description": "As a user, I want to see actual recipes for the suggested dishes so I can make them at home if I prefer.",
+          "acceptance_criteria": [
+            "Given a dish suggestion is selected, when the user taps a \"View recipes\" action, then the app queries a free recipe API with the dish name or relevant keywords.",
+            "Given the recipe API responds successfully, when results are parsed, then up to 5 recipes are displayed with title, ingredients list, cooking time, and difficulty level.",
+            "Given the recipe API returns no results, when the response is empty, then a friendly \"no recipes found\" message is shown and the user remains on the suggestions screen.",
+            "Given the recipe API is unavailable or times out, when the request fails, then the app gracefully handles the error and shows a retry option without crashing.",
+            "Given a recipe is selected, when the user taps it, then either the full recipe details are shown in-app or the recipe opens in a web view depending on the implementation approach."
+          ],
+          "dependencies": [
+            "S006"
+          ],
+          "passes": true
+        }
+      ]
+    },
+    {
+      "id": "F010",
+      "title": "Maps Integration",
+      "description": "Integrate with the phone's maps API or delegate it out to the maps app for navigation to nearby places.",
+      "stories": [
+        {
+          "id": "S018",
+          "title": "Launch maps for place navigation",
+          "description": "As a user, I want to easily get directions to a nearby place so I can navigate there without manual searching.",
+          "acceptance_criteria": [
+            "Given a place card is displayed from the Places API results, when the user taps a \"Get directions\" action, then the app launches the device's default maps application with the place's coordinates.",
+            "Given the user has multiple maps apps installed, when the directions action is triggered, then either the default maps app opens or a picker is shown to choose which maps app to use.",
+            "Given the maps app is launched, when it opens, then it should be pre-populated with the destination address and ready for navigation.",
+            "Given no maps app is available on the device, when the user taps directions, then the app shows an appropriate error message suggesting they install a maps application.",
+            "Given the place data includes address but not precise coordinates, when maps is launched, then the address string is used as the destination and should resolve properly in the maps app."
+          ],
+          "dependencies": [
+            "S009"
+          ],
+          "passes": false
+        }
+      ]
+    },
+    {
+      "id": "F011",
+      "title": "Time-of-Day Awareness",
+      "description": "Enhance suggestion generation by considering the current time of day to provide more contextually appropriate food recommendations.",
+      "stories": [
+        {
+          "id": "S019",
+          "title": "Generate time-aware suggestions",
+          "description": "As a user, I want suggestions that consider the current time of day so that food ideas feel more appropriate for when I'm craving them.",
+          "acceptance_criteria": [
+            "Given the user opens the app and selects a craving vibe, when suggestions are generated, then the current time of day (morning, afternoon, evening, late night) is included in the LLM payload.",
+            "Given it's morning (6am-11am), when suggestions are generated, then the results favor breakfast-appropriate items and avoid dinner-heavy suggestions.",
+            "Given it's evening (5pm-9pm), when suggestions are generated, then the results favor dinner-appropriate items and avoid breakfast-heavy suggestions.",
+            "Given it's late night (9pm-2am), when suggestions are generated, then the results favor lighter, late-night snack options and avoid heavy meal suggestions.",
+            "Given the user's local time zone is available, when the time-of-day is determined, then it uses the device's local time rather than UTC.",
+            "Given the time-of-day context is included, when the LLM processes the request, then it explicitly acknowledges the time context in generating more relevant dish suggestions."
+          ],
+          "dependencies": [
+            "S006"
+          ],
+          "passes": false
+        }
+      ]
+    }
+  ],
+  "quality_gates": []
+}
