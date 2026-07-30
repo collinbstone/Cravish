@@ -225,25 +225,27 @@ class SuggestionService {
   async generateSuggestions(
     request: SuggestionRequest
   ): Promise<SuggestionResponse> {
-    const { vibes, freeText, aversions, cravings, mealOptions } = request;
+    const { vibes, freeText, aversions, cravings, mealOptions, excludeNames } = request;
     const activeVibes = vibes.length > 0 ? vibes : (['comfort'] as CravingVibe[]);
 
     // A typed search leads the deck with real MealDB dishes. When the
     // search hits, saved-craving dishes step aside - the user has told us
-    // exactly what they want right now.
+    // exactly what they want right now. Each source is shuffled on its own
+    // so the deck feels fresh every visit without search results losing
+    // their place at the front.
     const searchDishes = freeText?.trim()
-      ? await this.dishesFromSearch(freeText.trim())
+      ? this.shuffleArray(await this.dishesFromSearch(freeText.trim()))
       : [];
 
     const cravingDishes =
       searchDishes.length >= 3 || !cravings?.length
         ? []
-        : this.dishesFromCravings(cravings);
+        : this.shuffleArray(this.dishesFromCravings(cravings));
 
     // Interleave across vibes so a 3-vibe pick doesn't show all of vibe #1
     // before any of vibe #2.
     const vibeDishes: Array<{name: string, description: string, category: string}> = [];
-    const perVibe = activeVibes.map((v) => [...FALLBACK_SUGGESTIONS[v]]);
+    const perVibe = activeVibes.map((v) => this.shuffleArray(FALLBACK_SUGGESTIONS[v]));
     const longest = Math.max(0, ...perVibe.map((list) => list.length));
     for (let i = 0; i < longest; i++) {
       for (const list of perVibe) {
@@ -285,6 +287,16 @@ class SuggestionService {
       });
     }
     
+    // Dishes the user already swiped through this session go to the back of
+    // the pile, so "shuffle for more" actually brings up new ideas. They're
+    // kept rather than dropped - a short deck of repeats beats an empty one.
+    if (excludeNames?.length) {
+      const alreadySeen = new Set(excludeNames.map((name) => name.toLowerCase()));
+      const fresh = suggestions.filter((s) => !alreadySeen.has(s.name.toLowerCase()));
+      const repeats = suggestions.filter((s) => alreadySeen.has(s.name.toLowerCase()));
+      suggestions = [...fresh, ...repeats];
+    }
+
     if (suggestions.length < LIMITS.minSuggestions) {
       const generic = [
         { name: 'Fresh Fruit Plate', description: 'Seasonal fruits arranged beautifully', category: 'Healthy' },
@@ -310,13 +322,17 @@ class SuggestionService {
     };
   }
 
-  shuffleSuggestions(dishes: DishSuggestion[]): DishSuggestion[] {
-    const shuffled = [...dishes];
+  private shuffleArray<T>(array: readonly T[]): T[] {
+    const shuffled = [...array];
     for (let i = shuffled.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
     return shuffled;
+  }
+
+  shuffleSuggestions(dishes: DishSuggestion[]): DishSuggestion[] {
+    return this.shuffleArray(dishes);
   }
 }
 

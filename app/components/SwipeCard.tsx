@@ -15,6 +15,7 @@ import {
   type PanGestureHandlerEventPayload,
   type HandlerStateChangeEvent,
 } from 'react-native-gesture-handler';
+import { ArrowUp } from 'lucide-react-native';
 import { COLORS, SPACING, RADIUS, TYPOGRAPHY, CATEGORY_EMOJIS, CRAVING_VIBES } from '../constants';
 import { mealdb } from '../services/mealdb';
 import { useShowFoodPhotos } from '../hooks/useShowFoodPhotos';
@@ -28,14 +29,17 @@ function dishEmoji(dish: DishSuggestion): string {
   );
 }
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const SWIPE_THRESHOLD = SCREEN_WIDTH * 0.25;
+const SWIPE_UP_THRESHOLD = 110;
 const SWIPE_OUT_DURATION = 250;
 
 interface SwipeCardProps {
   dish: DishSuggestion;
   onAccept: () => void;
   onDecline: () => void;
+  /** Skip the rest of the deck and go straight to this dish. */
+  onChooseNow?: () => void;
   isTop?: boolean;
   stackIndex?: number;
   totalCards?: number;
@@ -45,6 +49,7 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
   dish,
   onAccept,
   onDecline,
+  onChooseNow,
   isTop = false,
   stackIndex = 0,
   totalCards = 1,
@@ -117,6 +122,20 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
     }).start();
   }, [translateX, rotate, onAccept, onDecline]);
 
+  // Up means "this is the one" - the card flies off the top and we jump
+  // straight to it instead of making them swipe through the rest.
+  const forceSwipeUp = useCallback(() => {
+    if (!onChooseNow) return;
+
+    Animated.timing(translateY, {
+      toValue: -SCREEN_HEIGHT,
+      duration: SWIPE_OUT_DURATION,
+      useNativeDriver: true,
+    }).start(() => {
+      onChooseNow();
+    });
+  }, [translateY, onChooseNow]);
+
   const onGestureEvent = Animated.event(
     [
       {
@@ -130,10 +149,15 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
   );
 
   const onHandlerStateChange = useCallback((event: HandlerStateChangeEvent<PanGestureHandlerEventPayload>) => {
-    const { state, translationX } = event.nativeEvent;
+    const { state, translationX, translationY } = event.nativeEvent;
 
     if (state === State.END) {
-      if (translationX > SWIPE_THRESHOLD) {
+      const isUpwardSwipe =
+        translationY < -SWIPE_UP_THRESHOLD && Math.abs(translationX) < SWIPE_THRESHOLD;
+
+      if (onChooseNow && isUpwardSwipe) {
+        forceSwipeUp();
+      } else if (translationX > SWIPE_THRESHOLD) {
         forceSwipe('right');
       } else if (translationX < -SWIPE_THRESHOLD) {
         forceSwipe('left');
@@ -141,7 +165,7 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
         resetPosition();
       }
     }
-  }, [forceSwipe, resetPosition]);
+  }, [forceSwipe, forceSwipeUp, resetPosition, onChooseNow]);
 
   const interpolateRotation = rotate.interpolate({
     inputRange: [-30, 30],
@@ -156,6 +180,12 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
 
   const nopeOpacity = translateX.interpolate({
     inputRange: [-SCREEN_WIDTH * 0.25, 0],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+
+  const chooseNowOpacity = translateY.interpolate({
+    inputRange: [-SWIPE_UP_THRESHOLD, 0],
     outputRange: [1, 0],
     extrapolate: 'clamp',
   });
@@ -195,6 +225,20 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
             <Animated.View style={[styles.badge, styles.nopeBadge, { opacity: nopeOpacity }]}>
               <Text style={[styles.badgeText, { color: COLORS.error }]}>NOPE</Text>
             </Animated.View>
+
+            {/* "That's the one" badge - shown while dragging the card upward */}
+            {onChooseNow && (
+              <Animated.View
+                style={[styles.chooseNowBadgeWrap, { opacity: chooseNowOpacity }]}
+                pointerEvents="none"
+              >
+                <View style={styles.chooseNowBadge}>
+                  <Text style={[styles.badgeText, { color: COLORS.primary.burntRose }]}>
+                    THIS ONE!
+                  </Text>
+                </View>
+              </Animated.View>
+            )}
           </View>
 
           {/* Content Area */}
@@ -224,6 +268,19 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
             >
               <Text style={styles.declineIcon}>✕</Text>
             </TouchableOpacity>
+            {onChooseNow && (
+              <TouchableOpacity
+                style={styles.chooseNowButton}
+                onPress={forceSwipeUp}
+                disabled={!isTop}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={`I want ${dish.name} - skip the rest`}
+              >
+                <ArrowUp size={24} color={COLORS.white} />
+                <Text style={styles.chooseNowLabel}>I want this</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
               style={[styles.actionButton, styles.acceptButton]}
               onPress={() => forceSwipe('right')}
@@ -297,6 +354,21 @@ const styles = StyleSheet.create({
     right: 24,
     borderColor: COLORS.error,
   },
+  chooseNowBadgeWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 108,
+    alignItems: 'center',
+  },
+  chooseNowBadge: {
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADIUS.lg,
+    borderWidth: 4,
+    borderColor: COLORS.primary.burntRose,
+    backgroundColor: `${COLORS.white}E6`,
+  },
   badgeText: {
     fontSize: TYPOGRAPHY.sizes.xl,
     fontWeight: TYPOGRAPHY.weights.bold as any,
@@ -345,7 +417,8 @@ const styles = StyleSheet.create({
   actions: {
     flexDirection: 'row',
     justifyContent: 'center',
-    gap: SPACING.xl,
+    alignItems: 'center',
+    gap: SPACING.md,
     paddingBottom: SPACING.lg,
     paddingTop: SPACING.sm,
   },
@@ -371,6 +444,32 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
     borderWidth: 2,
     borderColor: COLORS.error,
+  },
+  chooseNowButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs,
+    paddingHorizontal: SPACING.lg,
+    height: 48,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.primary.burntRose,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.1,
+        shadowRadius: 4,
+      },
+      android: {
+        elevation: 3,
+      },
+    }),
+  },
+  chooseNowLabel: {
+    fontSize: TYPOGRAPHY.sizes.sm,
+    fontWeight: TYPOGRAPHY.weights.semibold as any,
+    color: COLORS.white,
+    fontFamily: TYPOGRAPHY.fonts.body,
   },
   acceptButton: {
     backgroundColor: COLORS.success,

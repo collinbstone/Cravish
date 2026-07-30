@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { suggestionService } from '../services/suggestions';
 import { storage } from '../services/storage';
 import type { DishSuggestion, Aversion, Craving, CravingVibe } from '../types';
@@ -51,6 +51,9 @@ export const useSuggestions = ({
   const [error, setError] = useState<string | null>(null);
   const [aversions, setAversions] = useState<Aversion[]>([]);
   const [cravings, setCravings] = useState<Craving[]>([]);
+  // Dish names already dealt into a deck for this vibe/search, so a reshuffle
+  // leads with ideas the user hasn't seen yet.
+  const seenNames = useRef<Set<string>>(new Set());
 
   const selectedDish = suggestions.find(s => s.id === selectedId) || null;
   const acceptedSuggestions = suggestionStates
@@ -94,9 +97,18 @@ export const useSuggestions = ({
         aversions: currentAversions,
         cravings: currentCravings,
         mealOptions,
+        excludeNames: Array.from(seenNames.current),
         timeOfDay: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         locale: 'en-US',
       });
+
+      // If the pool is exhausted the service hands back repeats - start the
+      // "already seen" list over so the next reshuffle can reorder freely.
+      const allSeen = response.dishes.every(dish => seenNames.current.has(dish.name));
+      if (allSeen) {
+        seenNames.current.clear();
+      }
+      response.dishes.forEach(dish => seenNames.current.add(dish.name));
 
       setSuggestions(response.dishes);
       setSuggestionStates(response.dishes.map(dish => ({ suggestion: dish, status: 'pending' as SuggestionStatus })));
@@ -111,34 +123,8 @@ export const useSuggestions = ({
 
   const shuffle = useCallback(async () => {
     if (isLoading) return;
-    
-    setIsLoading(true);
-    setError(null);
-
-    try {
-      const profile = await storage.getProfile();
-
-      const response = await suggestionService.generateSuggestions({
-        vibes,
-        freeText: freeText || '',
-        aversions: profile?.aversions ?? aversions,
-        cravings: profile?.cravings ?? cravings,
-        mealOptions,
-        timeOfDay: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        locale: 'en-US',
-      });
-
-      const shuffled = suggestionService.shuffleSuggestions(response.dishes);
-      setSuggestions(shuffled);
-      setSuggestionStates(shuffled.map(dish => ({ suggestion: dish, status: 'pending' as SuggestionStatus })));
-      setSelectedId(null);
-    } catch (e) {
-      console.error('Error shuffling suggestions:', e);
-      setError('Failed to refresh suggestions. Please try again.');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [vibeKey, freeText, mealOptionKey, aversions, cravings, isLoading]);
+    await generate();
+  }, [generate, isLoading]);
 
   const hideSuggestion = useCallback(async (dish: DishSuggestion) => {
     try {
@@ -226,6 +212,8 @@ export const useSuggestions = ({
   }, [generate]);
 
   useEffect(() => {
+    // A new vibe/search is a clean slate - nothing has been seen for it yet.
+    seenNames.current.clear();
     if (vibes.length > 0) {
       generate();
     }

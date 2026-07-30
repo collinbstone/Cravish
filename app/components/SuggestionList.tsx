@@ -48,6 +48,13 @@ export const SuggestionList: React.FC<SuggestionListProps> = ({
     });
   };
 
+  // Swiped up (or tapped "I want this") on a card mid-deck. Save it like any
+  // other yum, then skip the rest of the swiping and act on it right away.
+  const handleChooseNow = (dish: DishSuggestion) => {
+    onAccept(dish);
+    handleChoose(dish);
+  };
+
   if (isLoading && suggestions.length === 0) {
     return (
       <View style={styles.centerContainer}>
@@ -132,9 +139,24 @@ export const SuggestionList: React.FC<SuggestionListProps> = ({
   }
 
   const visibleCards = remainingSuggestions.slice(0, 3);
+  const swipedCount = suggestions.length - remainingSuggestions.length;
+  const progress = suggestions.length > 0 ? swipedCount / suggestions.length : 0;
 
   return (
     <View style={styles.container}>
+      <View style={styles.progressRow}>
+        <Text style={styles.remainingCount}>
+          {remainingSuggestions.length}{' '}
+          {remainingSuggestions.length === 1 ? 'card' : 'cards'} left
+        </Text>
+        <View style={styles.progressTrack}>
+          <View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
+        </View>
+        {likedThisBatch.length > 0 && (
+          <Text style={styles.likedCount}>♥ {likedThisBatch.length}</Text>
+        )}
+      </View>
+
       <View style={styles.stackContainer}>
         {visibleCards.map((dish, index) => {
           const isTop = index === 0;
@@ -145,6 +167,7 @@ export const SuggestionList: React.FC<SuggestionListProps> = ({
               dish={dish}
               onAccept={() => onAccept(dish)}
               onDecline={() => onDecline(dish)}
+              onChooseNow={() => handleChooseNow(dish)}
               isTop={isTop}
               stackIndex={index}
               totalCards={visibleCards.length}
@@ -158,11 +181,9 @@ export const SuggestionList: React.FC<SuggestionListProps> = ({
           Swipe right on everything that sounds good - you'll pick from your
           likes at the end
         </Text>
-        {likedThisBatch.length > 0 && (
-          <Text style={styles.likedCount}>
-            ♥ {likedThisBatch.length} liked so far
-          </Text>
-        )}
+        <Text style={styles.instructionsHint}>
+          Already sold on one? Swipe up to go straight to it.
+        </Text>
       </View>
     </View>
   );
@@ -179,6 +200,32 @@ const styles = StyleSheet.create({
     height: 480,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  progressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'stretch',
+    gap: SPACING.md,
+    paddingHorizontal: SPACING.lg,
+    paddingBottom: SPACING.sm,
+  },
+  remainingCount: {
+    fontSize: TYPOGRAPHY.sizes.sm,
+    fontWeight: TYPOGRAPHY.weights.semibold as any,
+    color: COLORS.neutrals.gray[600],
+    fontFamily: TYPOGRAPHY.fonts.body,
+  },
+  progressTrack: {
+    flex: 1,
+    height: 4,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.neutrals.gray[200],
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.primary.mutedTeal,
   },
   centerContainer: {
     flex: 1,
@@ -221,8 +268,15 @@ const styles = StyleSheet.create({
     fontFamily: TYPOGRAPHY.fonts.body,
     textAlign: 'center',
   },
+  instructionsHint: {
+    marginTop: SPACING.xs,
+    fontSize: TYPOGRAPHY.sizes.sm,
+    fontWeight: TYPOGRAPHY.weights.medium as any,
+    color: COLORS.primary.burntRose,
+    fontFamily: TYPOGRAPHY.fonts.body,
+    textAlign: 'center',
+  },
   likedCount: {
-    marginTop: SPACING.sm,
     fontSize: TYPOGRAPHY.sizes.sm,
     fontWeight: TYPOGRAPHY.weights.semibold as any,
     color: COLORS.primary.burntRose,
