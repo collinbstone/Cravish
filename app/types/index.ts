@@ -104,6 +104,8 @@ export interface SuggestionRequest {
   cravings?: Craving[];
   /** Ids from MEAL_OPTIONS (high-protein, vegan, vegetarian). */
   mealOptions?: string[];
+  /** Dish names already shown this session; they sort to the back of the deck. */
+  excludeNames?: string[];
   timeOfDay: string;
   locale: string;
 }
